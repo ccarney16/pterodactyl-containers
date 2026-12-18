@@ -18,7 +18,7 @@ RUN rpm --install https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.no
     rpm --install https://rpms.remirepo.net/enterprise/remi-release-9.rpm && \
     curl -Lo /etc/yum.repos.d/caddy.repo https://copr.fedorainfracloud.org/coprs/g/caddy/caddy/repo/epel-9/group_caddy-caddy-epel-9.repo && \
     microdnf module enable -y php:remi-${PHP_VERSION} nodejs:22 && \
-    eval microdnf install -y ca-certificates caddy php-{$PHP_MODULES} nodejs npm \
+    eval microdnf install -y ca-certificates caddy php-{$PHP_MODULES} \
         python3 python3-pip tini ${EXTRA_PACKAGES} && \
     pip3 install yacron && \
     microdnf clean all && \
@@ -50,29 +50,29 @@ ENV VERSION=${VERSION}
 #USER root
 
 RUN \
-    microdnf install -y findutils git
+    microdnf install -y nodejs npm findutils git
 
 RUN \
+    export APP_KEY="$(php -r 'echo "base64:".base64_encode(random_bytes(32));')" \
+        APP_ENV=production APP_DEBUG=false APP_ENVIRONMENT_ONLY=true \
+        CACHE_DRIVER=array SESSION_DRIVER=array QUEUE_DRIVER=sync \
+        PTERODACTYL_EXTENSIONS_ENABLED=false && \
     git clone https://github.com/pterodactyl/panel ./ --depth 1 --branch ${GIT_BRANCH} && \
     rm .git -rf && \
     chmod -R 755 storage/* bootstrap/cache && \
     find storage -type d > .storage.tmpl && \
     curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer && \
-    cp .env.example .env && \
     composer install --no-dev --optimize-autoloader && \
-    npm ci --no-audit --no-fund && \
-    npm run build:force && \
     mkdir -p bootstrap/cache && \ 
-    chown -R caddy:caddy bootstrap/cache;
+    chown -R caddy:caddy bootstrap/cache && \
+    php artisan package:discover --ansi
 
-# RUN \
-#     yarn install --production && \
-#     yarn add cross-env && \
-#     yarn run build:production && \
-#     rm -rf node_modules
+RUN \
+    npm ci --no-audit --no-fund && \
+    npm run build:force
 
 # Remove persistent data folders as they will be symlinked further down
-RUN rm -rf .env ./storage extensions public/assets/extensions
+RUN rm -rf node_modules ./storage extensions public/assets/extensions bootstrap/cache/*.php
 
 # Final Production phase of the controller
 # All build requirements get scrapped as to maintain a small image
@@ -81,10 +81,11 @@ FROM base AS production
 ARG VERSION
 ENV VERSION=${VERSION}
 
-COPY --from=build /var/www /var/www
+COPY --from=build --chown=root:root /var/www /var/www
 
 # Symlink storage, config and cache to /data
 RUN \
+    chown -R caddy:caddy bootstrap/cache && \
     ln -s /data/extensions extensions && \
     ln -s /data/extension-assets public/assets/extensions && \
     ln -s /data/storage storage && \
