@@ -35,7 +35,7 @@ services:
   daemon:
     environment:
       - TZ=${DAEMON_TIMEZONE:-UTC}
-    image: docker.io/ccarney16/pterodactyl-daemon:${DAEMON_VERSION:-v2-devel}
+    image: docker.io/ccarney16/pterodactyl-daemon:${DAEMON_VERSION:-latest}
     ports:
       - 2022:2022
       - 8080:8080
@@ -75,7 +75,7 @@ services:
   ##
   panel:
     env_file: ./conf.d/panel.env
-    image: docker.io/ccarney16/pterodactyl-panel:${PANEL_VERSION:-v2-devel}
+    image: docker.io/ccarney16/pterodactyl-panel:${PANEL_VERSION:-latest}
     ports:
       - 80:80
       - 443:443
